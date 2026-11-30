@@ -55,11 +55,114 @@ thumbnailUrl: "/images/study/Dreamscape.png"
 
 ## 4. 데이터의 표현
 
-서두에 말했던 것과 같이 데이터는 단순한 비트열이다. 하지만 이것은 어떻게 해석되느냐에 따라서 텍스트, 숫자, 이미지, 비디오, 오디오로 표현될 수 있다.
-이번 장에서는 각각의 표현들이 실제 메모리상에서 어떻게 저장이 되고, 인터넷을 통해 어떻게 전송되는지를 살펴볼 것이다.
+서두에서 말했던 것과 같이 디지털 컴퓨터에서 데이터는 논리적으로 비트열로 표현된다. 하지만 이를 어떻게 해석하느냐에 따라 텍스트, 숫자, 이미지, 비디오, 오디오로 표현될 수 있다.
+이번 장에서는 각각의 데이터가 실제 메모리와 저장장치에 어떻게 저장되고, 인터넷을 통해 어떻게 전송되는지를 살펴볼 것이다.
 
-### 1) 텍스트
+### 1-1) 텍스트 데이터는 어떻게 저장되는가?
+
+다음과 같이 "Hi 소라"라는 str 객체를 생성하고 text 변수에 바인딩한다.
 
 ```python
 text = "Hi 소라"
 ```
+
+그러면 64비트 CPython 3.12 환경에서 str 객체의 시작 가상 주소가 0x1000이라고 가정했을 때, 0x1000~0x1037까지 str 객체의 메타데이터가 저장되고 0x1038부터 Payload가 저장될 것이다. (파이썬의 구현체, 버전 및 빌드 설정에 따라 객체의 메모리 구조와 메타데이터의 크기는 상이할 수 있다.)
+
+<img
+  src="/images/study/Python Unicode Memory Layout Diagram.png"
+  className="rounded-[16px]"
+/>
+
+다음으로 인코딩을 한다. 왜냐하면 실제 파일시스템이나 데이터베이스에 저장할 때 런타임에 종속된 내부 표현을 그대로 저장하는 것이 아니라, 표준화된 바이트열로 변환해야 하기 때문이다.
+
+```python
+utf8_buffer  = text.encode("utf-8")
+utf16_buffer = text.encode("utf-16-le")
+utf32_buffer = text.encode("utf-32-le")
+```
+
+이를 수행하면 다음 사진과 같이 각 메모리 주소에 비트열이 저장된다. (계속 말하지만, 비트열이란 논리적인 개념이고 실제 하드웨어에서는 구분 가능한 물리적 상태로 구현된다는 점을 기억해야 한다.)
+
+<img
+  src="/images/study/PyBytesObject Encoding Memory Layout.png"
+  className="rounded-[16px]"
+/>
+
+그다음에는 POSIX API를 간접적으로 사용하는 파이썬의 파일 I/O API를 이용하여 메모리에 있는 바이트열을 파일시스템을 통해 저장한다.
+
+```python
+with open("utf8.txt", "wb") as f:
+    f.write(utf8_buffer)
+
+with open("utf16.txt", "wb") as f:
+    f.write(utf16_buffer)
+
+with open("utf32.txt", "wb") as f:
+    f.write(utf32_buffer)
+```
+
+f.write()는 bytes 객체의 메타데이터와 내부 Null Terminator를 제외하고 Payload만 파일에 기록한다. (System Call 호출과 Device I/O에 대한 내용은 생략하도록 하겠다.)
+
+그럼 이제 데이터가 SSD에 기록되었다고 가정했을 때, SSD의 논리적 주소 공간에는 다음과 같이 비트열이 저장될 수 있다.
+
+```
+Assumptions
+SSD Logical Block Size: 512 bytes
+File System Block Size: 4096 bytes
+utf8.txt Starting LBA: 4000
+utf16.txt Starting LBA: 4008
+utf32.txt Starting LBA: 4016
+```
+
+<img
+  src="/images/study/SSD Storage Layout for “Hi 소라”.png"
+  className="rounded-[16px]"
+/>
+
+여기까지 메모리에 있는 텍스트 데이터를 SSD에 저장하는 과정을 알아보았다. 다음 코드는 파일에 저장된 텍스트 데이터를 메모리로 읽어오는 과정이다.
+
+```python
+with open("utf8.txt", "rb") as f:
+    buffer = f.read()
+
+text = buffer.decode("utf-8")
+```
+
+파일을 읽으면 bytes 객체가 반환되고, 디코딩하면 str 객체가 반환된다.
+
+> 한 가지 알아두면 좋은 것은 C로 동일한 코드를 작성할 경우, 파이썬의 bytes나 str 객체와 같은 런타임 객체 메타데이터 없이 데이터를 표현할 수 있어 메모리 효율을 높일 수 있다는 점이다.
+> 즉, C에서는 컴파일러와 개발자가 데이터를 관리하고, Python에서는 런타임이 객체를 통해 데이터를 관리한다는 차이가 있다. 하지만 이것이 C는 메타데이터가 필요 없는 언어라는 것을 의미하는 것은 아니다. 모든 데이터에 런타임 객체 메타데이터를 강제하지 않는 언어라는 것이다.
+> 필요한 메타데이터만 개발자가 직접 설계할 수 있다는 점은 C가 시스템 프로그래밍에서 메모리 효율성과 제어 능력을 확보할 수 있는 중요한 이유 중 하나인 셈이다.
+
+### 1-2) DBMS를 통해 저장하는 것은 무엇이 다른 걸까?
+
+우선 파일시스템을 통해 SSD에 저장하는 것과 DBMS를 통해 저장하는 것의 차이를 살펴본다. 나는 처음에 어차피 둘 다 SSD에 저장하는 것인데 무엇이 다른가 생각했지만, 생각보다 많은 것이 달랐다. 그 내용은 차차 알아보도록 하고, 결론부터 말하자면 다음과 같다. 결국 둘 다 SSD에 비트열로 저장되지만, DBMS는 자신이 데이터를 효율적으로 관리할 수 있도록 **별도의 자료구조와 메타데이터를 구성한 후 파일시스템에 저장을 요청**한다는 것이다.
+
+```python
+import sqlite3
+
+conn = sqlite3.connect("text.db")
+
+conn.execute("PRAGMA page_size = 4096")
+conn.execute("PRAGMA encoding = 'UTF-8'")
+
+conn.execute("""
+    CREATE TABLE documents (
+        content TEXT
+    )
+""")
+
+conn.execute(
+    "INSERT INTO documents VALUES (?)",
+    ("Hi 소라",)
+)
+
+conn.commit()
+conn.close()
+```
+
+위와 같이 Connection 객체를 통해 SQLite Engine에 데이터 저장을 요청하면, SQLite Engine은 별도의 자료구조와 메타데이터를 구성하고 내부적으로 파일 I/O 관련 시스템콜을 이용하여 데이터를 저장한다.
+
+반대로 데이터를 읽을 때는 conn.execute("SELECT ...")를 실행하고, SQLite Engine은 필요한 데이터가 메모리에 없다면 내부적으로 파일 읽기 관련 시스템콜을 이용한다. 이후 메타데이터와 Payload를 파싱하여 SQL 실행 결과를 생성하고, 애플리케이션은 fetchone()이나 fetchall() 등의 메서드를 통해 반환된 데이터를 활용한다.
+
+### 2-1) 오디오 데이터는 어떻게 저장되는가 ?
