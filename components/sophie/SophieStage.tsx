@@ -238,7 +238,9 @@ function Avatar({
     const upper = lift(waveAge, WAVE_S);
     const lower = lift(waveAge - 0.1, WAVE_S - 0.1);
     const swingAmount = envelope(waveAge - 0.35, WAVE_S - 0.95, 0.3);
-    const swing = (waveAge - 0.35) * 12;
+    // Only computed during a wave: with no wave, waveAge is Infinity and sin(Infinity) is
+    // NaN, which would poison the arm's rotation even when multiplied by zero.
+    const swing = swingAmount > 0 ? (waveAge - 0.35) * 12 : 0;
 
     // ── Body: relaxed standing pose with a slow breath ─────────────────────────────
     const breath = Math.sin(t * 1.6);
