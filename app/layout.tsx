@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
 import { Fira_Code, Inter } from "next/font/google";
-import { SiteFooter } from "@/components/SiteFooter";
-import { SiteHeader } from "@/components/SiteHeader";
 import "katex/dist/katex.min.css";
 import "./globals.css";
 
@@ -37,13 +35,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-      <body>
-        <div className="site-shell">
-          <SiteHeader />
-          <main className="min-h-0 flex-1">{children}</main>
-          <SiteFooter />
-        </div>
-      </body>
+      <body>{children}</body>
     </html>
   );
 }

@@ -106,3 +106,12 @@ export function getPost(category: string, slug: string): Post | undefined {
   const filePath = path.join(contentDirectory, category, filename);
   return fs.existsSync(filePath) ? readPost(category, filename) : undefined;
 }
+
+/** The post's MDX body (frontmatter removed), for features that need the raw text. */
+export function getPostBody(category: string, slug: string): string | undefined {
+  const post = getPost(category, slug);
+  if (!post) return undefined;
+
+  const filePath = path.join(contentDirectory, post.category, `${post.slug}.mdx`);
+  return matter(fs.readFileSync(filePath, "utf8")).content;
+}
