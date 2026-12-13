@@ -78,17 +78,35 @@ export function createLinePlayer(): LinePlayer {
 
     let speechDone = true;
     let spoke = false;
+    let totalMs = durationMs;
     if (options.soundOn() && line.ja && speaker?.available) {
       speechDone = false;
-      // Where the voice says it is (a character index), re-align the syllable clock.
-      const onBoundary = (charIndex: number) => {
-        const mora = morae.findIndex((m) => m.char >= charIndex);
-        if (mora >= 0) track.startedAt = performance.now() - mora * track.moraMs;
-      };
-      void speaker.speak(line.ja, onBoundary).then((result) => {
-        spoke = result;
-        speechDone = true;
-      });
+      // Hold the mouth and subtitle until the voice actually starts (the audio may still
+      // be downloading), then follow it.
+      track.startedAt = Number.POSITIVE_INFINITY;
+      void speaker
+        .speak(line, {
+          onStart: ({ durationMs: audioMs, level }) => {
+            track.startedAt = performance.now();
+            if (audioMs && morae.length > 0) {
+              // The real length is known: fit the syllables to it exactly.
+              track.moraMs = audioMs / morae.length;
+              totalMs = audioMs;
+            }
+            avatar.voiceLevel = level ?? null;
+          },
+          // Where the voice says it is (a character index), re-align the syllable clock.
+          onBoundary: (charIndex) => {
+            const mora = morae.findIndex((m) => m.char >= charIndex);
+            if (mora >= 0) track.startedAt = performance.now() - mora * track.moraMs;
+          },
+        })
+        .then((result) => {
+          spoke = result;
+          speechDone = true;
+          // Never started (blocked or failed): pace the line on the estimate instead.
+          if (track.startedAt === Number.POSITIVE_INFINITY) track.startedAt = performance.now();
+        });
     }
 
     const start = performance.now();
@@ -98,7 +116,7 @@ export function createLinePlayer(): LinePlayer {
 
     while (gen === generation) {
       const elapsed = performance.now() - start;
-      const progress = Math.min(1, (performance.now() - track.startedAt) / durationMs);
+      const progress = Math.min(1, Math.max(0, (performance.now() - track.startedAt) / totalMs));
       // Real speech finished: show the whole subtitle. Otherwise follow the syllable clock.
       const shown = speechDone && spoke ? line.sub.length : Math.floor(progress * line.sub.length);
       if (shown !== lastShown) {
@@ -107,7 +125,7 @@ export function createLinePlayer(): LinePlayer {
       }
 
       // Some browsers never report the end of speech they blocked; don't wait forever.
-      if (!speechDone && elapsed > durationMs * 2 + 3000) {
+      if (!speechDone && elapsed > totalMs * 2 + 4000) {
         speaker?.cancel();
         speechDone = true;
         spoke = false;
@@ -116,7 +134,10 @@ export function createLinePlayer(): LinePlayer {
       await wait(TICK_MS);
     }
 
-    if (avatar.speech === track) avatar.speech = null;
+    if (avatar.speech === track) {
+      avatar.speech = null;
+      avatar.voiceLevel = null;
+    }
     avatar.speaking = false;
     if (gen === generation) update({ said: [...view.said, line], current: null });
   }
@@ -143,6 +164,8 @@ export function createLinePlayer(): LinePlayer {
     getView: () => view,
     enqueue(...lines) {
       queue.push(...lines);
+      // Fetch the audio of upcoming lines while the current one plays.
+      if (options.soundOn()) for (const line of lines) options.speaker()?.prepare?.(line);
       void pump();
     },
     reset() {
@@ -153,6 +176,7 @@ export function createLinePlayer(): LinePlayer {
       const avatar = options.avatar();
       avatar.speaking = false;
       avatar.speech = null;
+      avatar.voiceLevel = null;
       update(EMPTY_VIEW);
     },
   };

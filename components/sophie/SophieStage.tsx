@@ -100,8 +100,29 @@ function findFaceMorphs(root: THREE.Object3D): FaceMorphs {
   return morphs;
 }
 
-/** The vowel being said right now and how open the mouth is, from the syllable clock. */
-function mouthAt(track: SpeechTrack | null, speaking: boolean, nowMs: number): [Viseme | null, number] {
+/** Loudness (RMS) at which the mouth is fully open, and below which it stays shut. */
+const LOUD = 0.1;
+const QUIET = 0.01;
+
+/**
+ * The vowel being said right now and how open the mouth is. The vowel comes from the
+ * syllable clock; how far the mouth opens comes from the voice's actual loudness when it
+ * can be measured, and otherwise from a per-syllable open-and-close rhythm.
+ */
+function mouthAt(
+  track: SpeechTrack | null,
+  speaking: boolean,
+  nowMs: number,
+  level: (() => number) | null,
+): [Viseme | null, number] {
+  if (level && track) {
+    const loudness = Math.min(1, Math.max(0, (level() - QUIET) / (LOUD - QUIET)));
+    const index = Math.floor((nowMs - track.startedAt) / track.moraMs);
+    const mora = track.morae[Math.min(Math.max(index, 0), track.morae.length - 1)];
+    // ん and っ are still voiced a little: a small, nearly closed shape.
+    const viseme = mora?.viseme ?? "ih";
+    return [viseme, VOWEL_OPEN[viseme] * loudness * (mora?.viseme ? 1 : 0.4)];
+  }
   if (!track || track.morae.length === 0) {
     // Nothing to follow (a subtitle-only line): small, soft movement.
     return speaking ? ["aa", 0.15 + 0.15 * Math.abs(Math.sin(nowMs / 140))] : [null, 0];
@@ -293,7 +314,7 @@ function Avatar({
       }
 
       // Mouth: open and close once per syllable, following the voice's syllable clock.
-      const [viseme, open] = mouthAt(c.speech, c.speaking, performance.now());
+      const [viseme, open] = mouthAt(c.speech, c.speaking, performance.now(), c.voiceLevel);
       let talking = 0;
       for (const name of VISEMES) {
         smooth(name, viseme === name ? open : 0, 22);

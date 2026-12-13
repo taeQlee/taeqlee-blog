@@ -6,6 +6,7 @@ import { checkRateLimit } from "@/lib/sophie/rateLimit";
 import { runSophieTool, sophieTools } from "@/lib/sophie/tools";
 import { SUBTITLE_LANGS, type ErrorCode, type SophieEvent, type SophieRequest, type SubtitleLang } from "@/lib/sophie/protocol";
 import { createSegmentParser } from "@/lib/sophie/segments";
+import { signLine } from "@/lib/sophie/tts";
 
 // A tool-using answer takes a few model round trips; give the function room.
 export const maxDuration = 60;
@@ -132,7 +133,7 @@ export async function POST(request: Request) {
           // while Claude is still writing the next one.
           const parser = createSegmentParser((line) => {
             sentLine = true;
-            send({ type: "line", line });
+            send({ type: "line", line: { ...line, sig: signLine(line.ja) } });
           });
           stream.on("text", (delta) => {
             reply += delta;

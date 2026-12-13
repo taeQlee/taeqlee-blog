@@ -13,7 +13,13 @@ export type SubtitleLang = (typeof SUBTITLE_LANGS)[number];
  * One sentence of Sophie's answer: what she says aloud (Japanese) and its subtitle.
  * `ja` is empty when the model failed to follow the format; then there is nothing to speak.
  */
-export type Line = { ja: string; sub: string; emotion?: Emotion };
+export type Line = {
+  ja: string;
+  sub: string;
+  emotion?: Emotion;
+  /** Lets /api/sophie/tts speak this sentence; added by the server when a voice is set up. */
+  sig?: string;
+};
 
 /**
  * A chat turn. Sophie's turns keep her own markup (`<s><ja>…</ja><t>…</t></s>`) so that,

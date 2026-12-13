@@ -17,7 +17,7 @@ import { createAvatarControl, type Gesture } from "./avatarControl";
 import { STRINGS } from "./i18n";
 import type { AvatarStatus } from "./SophieStage";
 import { createLinePlayer, type PlayerView } from "./linePlayer";
-import { canRecognizeSpeech, createBrowserSpeaker, listenOnce, type Speaker } from "./voice";
+import { canRecognizeSpeech, createBrowserSpeaker, createCloudSpeaker, listenOnce, type Speaker } from "./voice";
 
 const SophieStage = dynamic(() => import("./SophieStage"), { ssr: false });
 
@@ -62,7 +62,9 @@ const getSound = () => readSetting(SOUND_KEY) !== "off";
 let speakerInstance: Speaker | null = null;
 const voiceListeners = new Set<() => void>();
 function getSpeaker() {
-  speakerInstance ??= createBrowserSpeaker(() => voiceListeners.forEach((listener) => listener()));
+  const notify = () => voiceListeners.forEach((listener) => listener());
+  // The server's voice (Azure) first; the device's own Japanese voice when it can't speak.
+  speakerInstance ??= createCloudSpeaker(createBrowserSpeaker(notify), notify);
   return speakerInstance;
 }
 function subscribeVoices(listener: () => void) {

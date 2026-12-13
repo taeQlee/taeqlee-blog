@@ -20,6 +20,8 @@ export type AvatarControl = {
    * to stay in step when the voice reports where it is.
    */
   speech: SpeechTrack | null;
+  /** Loudness of the voice right now, when the audio can be measured (cloud voice). */
+  voiceLevel: (() => number) | null;
   /** Waiting for the first line of an answer. */
   thinking: boolean;
   emotion: Emotion;
@@ -40,6 +42,7 @@ export function createAvatarControl(): AvatarControl {
   return {
     speaking: false,
     speech: null,
+    voiceLevel: null,
     thinking: false,
     emotion: "neutral",
     emotionAt: 0,
